@@ -36,29 +36,73 @@ function getLLMClient(forwardHeaders?: Record<string, string>): LLMClient {
 
 // ---- OpenAI 兼容模式 ----
 
+/**
+ * 自动补全 API 端点路径
+ * 用户可能输入：
+ *   https://api.openai.com/v1
+ *   https://api.deepseek.com
+ *   https://api.siliconflow.cn/v1
+ * 需要自动追加 /chat/completions
+ */
+function normalizeApiEndpoint(endpoint: string): string {
+  let url = endpoint.trim();
+
+  // 移除末尾斜杠
+  url = url.replace(/\/+$/, '');
+
+  // 如果已经包含 /chat/completions，直接返回
+  if (url.endsWith('/chat/completions')) {
+    return url;
+  }
+
+  // 常见路径结尾：/v1, /v1beta1 等 → 追加 /chat/completions
+  if (/\/v\d+$/i.test(url)) {
+    return `${url}/chat/completions`;
+  }
+
+  // 其他情况（如 https://api.deepseek.com）→ 追加 /v1/chat/completions
+  return `${url}/v1/chat/completions`;
+}
+
 async function openAICompletion(
   messages: LLMMessage[],
   config: CustomApiConfig,
   options?: { temperature?: number },
 ): Promise<string> {
+  const endpoint = normalizeApiEndpoint(config.api_endpoint);
+
   const body = {
     model: config.model,
     messages: messages.map(m => ({ role: m.role, content: m.content })),
     temperature: options?.temperature ?? 0.7,
   };
 
-  const response = await fetch(config.api_endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${config.api_key}`,
-    },
-    body: JSON.stringify(body),
-  });
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${config.api_key}`,
+      },
+      body: JSON.stringify(body),
+    });
+  } catch (fetchError: unknown) {
+    const msg = fetchError instanceof Error ? fetchError.message : '未知网络错误';
+    throw new Error(`API 连接失败，请检查地址是否正确: ${msg}`);
+  }
 
   if (!response.ok) {
     const errorText = await response.text().catch(() => '');
-    throw new Error(`自定义 API 调用失败 (${response.status}): ${errorText}`);
+    let hint = '';
+    if (response.status === 404) {
+      hint = '（地址未找到，请确认 API 地址格式，如 https://api.openai.com/v1）';
+    } else if (response.status === 401) {
+      hint = '（认证失败，请检查 API Key 是否正确）';
+    } else if (response.status === 429) {
+      hint = '（请求频率超限，请稍后重试）';
+    }
+    throw new Error(`API 调用失败 (${response.status})${hint}: ${errorText.slice(0, 200)}`);
   }
 
   const data = await response.json() as {
@@ -78,6 +122,8 @@ async function openAIStream(
   onChunk: (chunk: string) => void,
   options?: { temperature?: number },
 ): Promise<string> {
+  const endpoint = normalizeApiEndpoint(config.api_endpoint);
+
   const body = {
     model: config.model,
     messages: messages.map(m => ({ role: m.role, content: m.content })),
@@ -85,18 +131,30 @@ async function openAIStream(
     stream: true,
   };
 
-  const response = await fetch(config.api_endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${config.api_key}`,
-    },
-    body: JSON.stringify(body),
-  });
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${config.api_key}`,
+      },
+      body: JSON.stringify(body),
+    });
+  } catch (fetchError: unknown) {
+    const msg = fetchError instanceof Error ? fetchError.message : '未知网络错误';
+    throw new Error(`API 连接失败，请检查地址是否正确: ${msg}`);
+  }
 
   if (!response.ok) {
     const errorText = await response.text().catch(() => '');
-    throw new Error(`自定义 API 调用失败 (${response.status}): ${errorText}`);
+    let hint = '';
+    if (response.status === 404) {
+      hint = '（地址未找到，请确认 API 地址格式）';
+    } else if (response.status === 401) {
+      hint = '（认证失败，请检查 API Key）';
+    }
+    throw new Error(`API 调用失败 (${response.status})${hint}: ${errorText.slice(0, 200)}`);
   }
 
   const reader = response.body?.getReader();
@@ -313,7 +371,7 @@ export function extractApiConfig(request: NextRequest): {
       custom_config: {
         api_endpoint: custom_endpoint,
         api_key: custom_key,
-        model: custom_model || 'gpt-4o',
+        model: custom_model || 'gpt-4o-mini',
       },
       forward_headers,
     };

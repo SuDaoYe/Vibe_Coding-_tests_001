@@ -18,7 +18,7 @@ const STORAGE_KEY = 'ai_story_foundry_api_config';
 const DEFAULT_CONFIG: ApiConfig = {
   api_endpoint: '',
   api_key: '',
-  model: 'gpt-4o',
+  model: '',
 };
 
 export function useApiConfig() {
@@ -34,7 +34,7 @@ export function useApiConfig() {
         setConfigState({
           api_endpoint: parsed.api_endpoint || '',
           api_key: parsed.api_key || '',
-          model: parsed.model || 'gpt-4o',
+          model: parsed.model || '',
         });
       }
     } catch {

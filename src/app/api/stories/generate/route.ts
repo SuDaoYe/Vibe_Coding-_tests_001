@@ -282,8 +282,18 @@ ${body.genre ? `类型偏好：${body.genre}` : ''}
         player_id: playerId,
       });
     } catch (genError: unknown) {
-      console.error('[Story Generate API] AI generation failed, falling back to demo:', genError);
-      // Fallback to demo
+      const errorMsg = genError instanceof Error ? genError.message : 'AI 生成失败';
+      console.error('[Story Generate API] AI generation failed:', genError);
+
+      // 如果用户配置了自定义 API，直接返回错误信息，不要静默回退
+      if (custom_config) {
+        return NextResponse.json({
+          success: false,
+          error: `AI 接口调用失败: ${errorMsg}`,
+        });
+      }
+
+      // 内置 AI 失败时回退到 demo
       const { room, playerId } = RoomManager.createRoom(
         DEMO_STORY_BIBLE,
         body.player_name || '玩家',

@@ -1,5 +1,6 @@
 // ============================================================
 // AI Story Foundry — API 配置面板组件
+// 支持 OpenAI 兼容 API 端点配置
 // ============================================================
 
 'use client';
@@ -18,20 +19,8 @@ interface ApiConfigPanelProps {
   hasCustomConfig: boolean;
 }
 
-const PRESET_MODELS = [
-  { label: 'GPT-4o', value: 'gpt-4o' },
-  { label: 'GPT-4o Mini', value: 'gpt-4o-mini' },
-  { label: 'GPT-4 Turbo', value: 'gpt-4-turbo' },
-  { label: 'DeepSeek Chat', value: 'deepseek-chat' },
-  { label: 'DeepSeek Reasoner', value: 'deepseek-reasoner' },
-  { label: 'Claude 3.5 Sonnet', value: 'claude-3-5-sonnet-20241022' },
-  { label: 'Qwen-Max', value: 'qwen-max' },
-  { label: 'Qwen-Plus', value: 'qwen-plus' },
-  { label: 'GLM-4', value: 'glm-4' },
-];
-
 export function ApiConfigPanel({ config, onUpdate, onClear, hasCustomConfig }: ApiConfigPanelProps) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(hasCustomConfig);
 
   return (
     <div className="w-full space-y-3">
@@ -47,8 +36,8 @@ export function ApiConfigPanel({ config, onUpdate, onClear, hasCustomConfig }: A
             自定义 AI 接口
           </Label>
         </div>
-        {hasCustomConfig && (
-          <span className="text-xs text-amber-500/80 font-serif">已配置自定义接口</span>
+        {hasCustomConfig && !expanded && (
+          <span className="text-xs text-amber-500/80 font-serif">已配置</span>
         )}
       </div>
 
@@ -56,17 +45,24 @@ export function ApiConfigPanel({ config, onUpdate, onClear, hasCustomConfig }: A
       {expanded && (
         <div className="space-y-3 p-4 rounded-lg bg-slate-800/30 border border-amber-900/20">
           <p className="text-xs text-slate-500 font-serif mb-2">
-            配置你自己的 OpenAI 兼容 API 端点。留空则使用内置 AI 服务。
+            配置你自己的 OpenAI 兼容 API。留空则使用内置 AI 服务。
+            支持所有兼容 OpenAI 格式的服务商。
           </p>
 
           <div className="space-y-1.5">
-            <Label className="text-xs text-slate-400 font-serif">API 地址</Label>
+            <Label className="text-xs text-slate-400 font-serif">
+              API 地址
+              <span className="text-slate-600 ml-1">（如 https://api.openai.com/v1）</span>
+            </Label>
             <Input
               value={config.api_endpoint}
               onChange={(e) => onUpdate({ api_endpoint: e.target.value })}
-              placeholder="https://api.openai.com/v1/chat/completions"
+              placeholder="https://api.openai.com/v1"
               className="bg-slate-900/50 border-slate-700/50 text-slate-200 placeholder:text-slate-600 text-sm h-9"
             />
+            <p className="text-[10px] text-slate-600 font-serif">
+              只需输入到 /v1 即可，系统会自动补全 /chat/completions
+            </p>
           </div>
 
           <div className="space-y-1.5">
@@ -81,36 +77,30 @@ export function ApiConfigPanel({ config, onUpdate, onClear, hasCustomConfig }: A
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs text-slate-400 font-serif">模型</Label>
-            <div className="flex gap-2">
-              <Input
-                value={config.model}
-                onChange={(e) => onUpdate({ model: e.target.value })}
-                placeholder="gpt-4o"
-                className="bg-slate-900/50 border-slate-700/50 text-slate-200 placeholder:text-slate-600 text-sm h-9 flex-1"
-              />
-              <select
-                value={config.model}
-                onChange={(e) => onUpdate({ model: e.target.value })}
-                className="bg-slate-900/50 border border-slate-700/50 text-slate-200 text-sm h-9 px-2 rounded-md cursor-pointer"
-              >
-                <option value="">预设模型</option>
-                {PRESET_MODELS.map(m => (
-                  <option key={m.value} value={m.value}>{m.label}</option>
-                ))}
-              </select>
-            </div>
+            <Label className="text-xs text-slate-400 font-serif">
+              模型名称
+              <span className="text-slate-600 ml-1">（直接输入，如 gpt-4o、deepseek-chat 等）</span>
+            </Label>
+            <Input
+              value={config.model}
+              onChange={(e) => onUpdate({ model: e.target.value })}
+              placeholder="gpt-4o"
+              className="bg-slate-900/50 border-slate-700/50 text-slate-200 placeholder:text-slate-600 text-sm h-9"
+            />
           </div>
 
           {hasCustomConfig && (
-            <Button
-              onClick={onClear}
-              variant="ghost"
-              size="sm"
-              className="text-xs text-slate-500 hover:text-red-400 font-serif"
-            >
-              清除配置
-            </Button>
+            <div className="flex items-center justify-between pt-1">
+              <span className="text-xs text-green-600/80 font-serif">配置已保存到本地</span>
+              <Button
+                onClick={onClear}
+                variant="ghost"
+                size="sm"
+                className="text-xs text-slate-500 hover:text-red-400 font-serif"
+              >
+                清除配置
+              </Button>
+            </div>
           )}
         </div>
       )}

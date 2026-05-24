@@ -64,6 +64,10 @@ export default function HomePage() {
   const handleGenerate = useCallback(async () => {
     const name = playerName.trim() || '冒险者';
     if (!storyIdea.trim()) { setError('请描述你的故事创意'); return; }
+    if (hasCustomConfig && (!config.api_endpoint || !config.api_key || !config.model)) {
+      setError('请完整填写 API 地址、Key 和模型名称，或关闭自定义接口');
+      return;
+    }
 
     setLoading(true);
     setError('');
@@ -96,6 +100,10 @@ export default function HomePage() {
     const name = playerName.trim() || '冒险者';
     if (!storyText.trim()) { setError('请粘贴故事文本'); return; }
     if (storyText.trim().length < 50) { setError('故事文本至少需要50字'); return; }
+    if (hasCustomConfig && (!config.api_endpoint || !config.api_key || !config.model)) {
+      setError('请完整填写 API 地址、Key 和模型名称，或关闭自定义接口');
+      return;
+    }
 
     setLoading(true);
     setError('');
@@ -265,7 +273,11 @@ export default function HomePage() {
               >
                 {loading ? 'AI 正在编织故事...' : '生成剧本'}
               </Button>
-              {!hasCustomConfig && (
+              {hasCustomConfig ? (
+                <p className="text-xs text-amber-500/70 font-serif text-center">
+                  使用自定义 AI 接口 · 模型: {config.model || '未设置'}
+                </p>
+              ) : (
                 <p className="text-xs text-slate-500 font-serif text-center">
                   使用内置 AI 服务生成 · 也可在上方配置自己的 AI 接口
                 </p>
@@ -292,7 +304,11 @@ export default function HomePage() {
               >
                 {loading ? 'AI 正在解析故事...' : '导入并生成剧本'}
               </Button>
-              {!hasCustomConfig && (
+              {hasCustomConfig ? (
+                <p className="text-xs text-amber-500/70 font-serif text-center">
+                  使用自定义 AI 接口 · 模型: {config.model || '未设置'}
+                </p>
+              ) : (
                 <p className="text-xs text-slate-500 font-serif text-center">
                   使用内置 AI 服务解析 · 也可在上方配置自己的 AI 接口
                 </p>
