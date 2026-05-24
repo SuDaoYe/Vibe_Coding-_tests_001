@@ -1,5 +1,6 @@
 // ============================================================
 // AI Story Foundry — Story Generation API
+// 支持自定义 API 配置
 // ============================================================
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -7,7 +8,8 @@ import type { StorySeed, StoryBible, PlayabilityReport } from '@/types/story';
 import { DEMO_STORY_BIBLE } from '@/engine/demoStoryBible';
 import { validateStoryBible } from '@/engine/storyBibleValidator';
 import { RoomManager } from '@/lib/roomManager';
-import { chatCompletion } from '@/lib/llmProvider';
+import { chatCompletion, extractApiConfig, repairJSON } from '@/lib/llmProvider';
+import { normalizeStoryBible } from '@/engine/storyNormalizer';
 
 const STORY_GEN_SYSTEM_PROMPT = `你是一个专业的互动叙事游戏剧本设计师。你需要根据用户的故事创意，生成一个完整且可游玩的 StoryBible JSON 对象。
 
@@ -125,6 +127,7 @@ const STORY_GEN_SYSTEM_PROMPT = `你是一个专业的互动叙事游戏剧本�
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json() as StorySeed & { player_name?: string };
+    const { custom_config, forward_headers } = extractApiConfig(request);
 
     // Demo mode
     if (body.is_demo) {
@@ -170,7 +173,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // If full_text is provided, parse it as a story bible
+    // If full_text is provided, parse it as a story bible JSON
     if (body.full_text) {
       try {
         const parsed = JSON.parse(body.full_text) as StoryBible;
@@ -225,20 +228,32 @@ ${body.genre ? `类型偏好：${body.genre}` : ''}
 6. 至少3个NPC
 7. 事件触发条件必须基于指标阈值`;
 
-      const response = await chatCompletion([
-        { role: 'system', content: STORY_GEN_SYSTEM_PROMPT },
-        { role: 'user', content: userPrompt },
-      ]);
+      const response = await chatCompletion(
+        [
+          { role: 'system', content: STORY_GEN_SYSTEM_PROMPT },
+          { role: 'user', content: userPrompt },
+        ],
+        {
+          temperature: 0.7,
+          model: 'doubao-seed-2-0-pro-260215',
+          custom_config,
+          forward_headers,
+        },
+      );
 
-      // Parse the JSON from the response
-      let jsonStr = response.trim();
-      // Try to extract JSON from markdown code block if present
-      const jsonMatch = jsonStr.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
-      if (jsonMatch) {
-        jsonStr = jsonMatch[1].trim();
+      // 解析 JSON（带修复和规范化）
+      let generatedBible: StoryBible;
+      try {
+        const repairedJson = repairJSON(response);
+        const rawParsed = JSON.parse(repairedJson) as Record<string, unknown>;
+        // 使用规范化器将 LLM 输出映射为标准 StoryBible 类型
+        generatedBible = normalizeStoryBible(rawParsed);
+      } catch {
+        return NextResponse.json({
+          success: false,
+          error: 'AI 生成的剧本格式无效，请重试',
+        });
       }
-
-      const generatedBible = JSON.parse(jsonStr) as StoryBible;
       const validation = validateStoryBible(generatedBible);
 
       // If validation has issues, still use it but note the issues

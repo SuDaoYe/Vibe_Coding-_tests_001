@@ -54,7 +54,8 @@ AI Story Foundry 是一个 AI 驱动的互动叙事平台，支持单机和联�
 ├── src/
 │   ├── app/                    # 页面路由与布局
 │   │   ├── api/                # API Routes
-│   │   │   ├── stories/generate/   # 故事生成
+│   │   │   ├── stories/generate/   # 故事生成（含自定义 API 配置）
+│   │   │   ├── stories/import/     # 故事导入（文本→Story Bible）
 │   │   │   ├── rooms/              # 房间 CRUD
 │   │   │   │   ├── [roomId]/
 │   │   │   │   │   ├── actions/    # 行动提交
@@ -74,13 +75,18 @@ AI Story Foundry 是一个 AI 驱动的互动叙事平台，支持单机和联�
 │   │   ├── actionParser.ts     # 行动解析 (含 AI 解析)
 │   │   ├── ruleEngine.ts       # 规则引擎 (核心)
 │   │   ├── knowledgeBoundary.ts # 知识边界 & 视图构建
+│   │   ├── storyNormalizer.ts  # LLM 输出规范化器
 │   │   ├── demoStoryBible.ts   # Demo 故事剧本
 │   │   └── storyBibleValidator.ts # 剧本校验
 │   ├── lib/
 │   │   ├── roomManager.ts      # 房间管理 (globalThis 内存存储)
-│   │   ├── llmProvider.ts      # LLM 调用封装
+│   │   ├── llmProvider.ts      # LLM 调用封装 (coze SDK + OpenAI 兼容双模式)
+│   │   ├── useApiConfig.ts     # 前端 API 配置 Hook (localStorage 持久化)
 │   │   ├── ws-client.ts        # WebSocket 客户端工具
 │   │   └── utils.ts            # 通用工具
+│   ├── components/
+│   │   ├── ui/                 # Shadcn UI 组件
+│   │   └── ApiConfigPanel.tsx  # API 配置面板组件
 │   ├── types/
 │   │   ├── story.ts            # 核心 StoryBible/WorldState 类型
 │   │   ├── room.ts             # 房间类型
@@ -108,6 +114,18 @@ AI Story Foundry 是一个 AI 驱动的互动叙事平台，支持单机和联�
 5. 输入行动 → POST `/api/rooms/{id}/actions` → Rule Engine 结算 → GM 叙事 + 推荐行动
 6. 每回合 2 次行动，用完后 AI NPC 自动行动并推进回合
 7. 达成结局条件 → 自动跳转结局页
+
+### 自定义生成剧本
+1. 用户在首页切换到"生成剧本"标签
+2. 输入故事创意和类型偏好 → POST `/api/stories/generate` (idea + genre)
+3. AI 生成完整 Story Bible → 通过 storyNormalizer 规范化 → 创建房间并跳转
+4. 可配置自定义 OpenAI 兼容 API（首页 → API 配置面板 → x-api-endpoint/key/model 请求头）
+
+### 导入故事
+1. 用户在首页切换到"导入故事"标签
+2. 粘贴故事文本（小说片段/大纲/剧本）→ POST `/api/stories/import` (story_text)
+3. AI 解析为 Story Bible → 通过 storyNormalizer 规范化 → 创建房间并跳转
+4. 支持自定义 API 配置（同上）
 
 ### 联机模式
 1. 主机创建房间 → POST `/api/rooms` (mode=multi)
@@ -142,6 +160,25 @@ AI Story Foundry 是一个 AI 驱动的互动叙事平台，支持单机和联�
 - `parseActionLocally()`: 本地快速解析行动类型
 - `parseActionWithAI()`: 通过 LLM 精细解析行动
 - `createActionFromParsed()`: 从解析结果创建行动对象
+
+### storyNormalizer.ts — LLM 输出规范化器
+- `normalizeStoryBible()`: 将 LLM 生成的各种格式 JSON 统一转换为标准 StoryBible 类型
+- 兼容多种字段命名：playable_characters/characters/roles、knowledge/knowledge_scope 等
+- 自动补全必需数据：默认角色、结局、指标、阵营
+- 量化指标规范化：stats 支持 {value, display_name} 和纯数值两种格式
+- 事件/结局条件格式统一：将各种条件格式转为标准 EventTrigger/EndingCondition
+
+### llmProvider.ts — LLM 调用封装
+- 双模式：coze SDK（默认）+ OpenAI 兼容 API（自定义配置）
+- `chatCompletion()`: 非流式调用，支持 custom_config 参数切换模式
+- `chatCompletionStream()`: 流式调用，双模式均支持 SSE
+- `extractApiConfig()`: 从请求头提取 x-api-endpoint/key/model 配置
+- `repairJSON()`: 修复 LLM 输出的截断 JSON（闭合未完成的括号/数组）
+
+### useApiConfig.ts — 前端 API 配置 Hook
+- localStorage 持久化自定义 API 配置
+- `getHeaders()`: 生成带 x-api-* 前缀的请求头
+- `hasCustomConfig`: 判断是否已配置自定义 API
 
 ## 代码风格
 
