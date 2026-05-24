@@ -41,6 +41,7 @@ export const DEMO_STORY_BIBLE: StoryBible = {
       stats: { reasoning: 9, intuition: 7, courage: 6, charm: 5 },
       skills: ['推理分析', '搜证', '审讯'],
       secrets: ['你的匿名信其实来自古堡内部'],
+      faction_id: undefined,
       is_playable: true,
     },
     {
@@ -55,6 +56,7 @@ export const DEMO_STORY_BIBLE: StoryBible = {
       stats: { reasoning: 7, intuition: 5, courage: 4, charm: 6 },
       skills: ['古文解读', '历史知识', '符文分析'],
       secrets: ['你曾试图偷偷带走圣杯研究但失败了', '你知道密道入口的位置'],
+      faction_id: undefined,
       is_playable: true,
     },
     {
@@ -69,6 +71,7 @@ export const DEMO_STORY_BIBLE: StoryBible = {
       stats: { reasoning: 6, intuition: 8, courage: 7, charm: 8 },
       skills: ['社交操控', '家族秘闻', '直觉感应'],
       secrets: ['圣杯失踪的那晚你看到了异象', '你知道谁触碰了圣杯'],
+      faction_id: 'guardians',
       is_playable: true,
     },
     {
@@ -83,6 +86,7 @@ export const DEMO_STORY_BIBLE: StoryBible = {
       stats: { reasoning: 5, intuition: 9, courage: 5, charm: 7 },
       skills: ['驱魔仪式', '精神感应', '祈祷'],
       secrets: ['你每晚都会听到圣杯的低语', '你知道圣杯的真正力量'],
+      faction_id: 'guardians',
       is_playable: true,
     },
   ],

@@ -34,7 +34,12 @@ export async function POST(
     return NextResponse.json({
       success: true,
       opening_narrative: room.story_bible.opening_narrative,
-      world_state: worldState,
+      suggested_actions: worldState.suggested_actions,
+      ai_controlled_roles: room.ai_controlled_roles.map(rId => {
+        const role = room.story_bible.roles.find(r => r.id === rId);
+        return { id: rId, name: role?.name || rId };
+      }),
+      max_actions_per_turn: 2,
     });
   } catch (error: unknown) {
     console.error('[Start Game API] Error:', error);

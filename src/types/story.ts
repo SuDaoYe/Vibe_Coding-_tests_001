@@ -36,6 +36,7 @@ export interface RoleDef {
   skills?: string[];
   secrets?: string[];
   is_playable: boolean;
+  faction_id?: string;
 }
 
 export interface NPCDef {
@@ -51,6 +52,7 @@ export interface NPCDef {
   dialogue_style: string;
   is_ghost?: boolean;
   can_die?: boolean;
+  faction_id?: string;
 }
 
 export interface FactionDef {
@@ -211,6 +213,8 @@ export interface Room {
   world_state: WorldState | null;
   created_at: number;
   current_chapter: number;
+  /** Track which roles are controlled by AI NPCs */
+  ai_controlled_roles: string[];
 }
 
 // --- World State Types ---
@@ -223,6 +227,10 @@ export interface CharacterState {
   flags: Record<string, boolean>;
   active_modifiers: ActiveModifier[];
   stats: Record<string, number>;
+  /** Actions remaining this turn (max 2) */
+  actions_remaining: number;
+  /** Whether this character is AI-controlled */
+  is_ai_controlled: boolean;
 }
 
 export interface ActiveModifier {
@@ -249,6 +257,13 @@ export interface MetricState {
   history: { turn: number; value: number | string; reason: string }[];
 }
 
+/** Track per-turn actions for each character */
+export interface TurnActionRecord {
+  role_id: string;
+  action_count: number;
+  max_actions: number;
+}
+
 export interface WorldState {
   turn: number;
   chapter_index: number;
@@ -262,6 +277,10 @@ export interface WorldState {
   current_narrative: string;
   suggested_actions: SuggestedAction[];
   last_action_result: ActionResult | null;
+  /** Track who has acted this turn */
+  turn_actions: Record<string, TurnActionRecord>;
+  /** Actions log for AI NPC actions this turn */
+  ai_action_log: { role_id: string; role_name: string; narrative: string; is_visible: boolean }[];
 }
 
 // --- Action Types ---
@@ -273,7 +292,7 @@ export type ActionCategory =
   | 'attack' | 'assassinate' | 'duel' | 'ambush' | 'defend' | 'execute' | 'sacrifice'
   | 'buy' | 'trade' | 'steal' | 'transport' | 'build';
 
-export type ActionSource = 'suggested_action' | 'free_action' | 'chat' | 'npc_planner';
+export type ActionSource = 'suggested_action' | 'free_action' | 'chat' | 'npc_planner' | 'ai_npc';
 
 export interface StructuredAction {
   id: string;
@@ -294,6 +313,8 @@ export interface SuggestedAction {
   description: string;
   target?: string;
   risk_level?: 'low' | 'medium' | 'high' | 'extreme';
+  /** Which ending direction this action pushes toward */
+  ending_direction?: string;
 }
 
 export interface ActionResult {
@@ -326,6 +347,16 @@ export interface ChatMessage {
   content: string;
   timestamp: number;
   is_action_hint?: boolean;
+}
+
+/** Chat channel definition for UI */
+export interface ChatChannel {
+  id: string;
+  name: string;
+  type: ChannelType;
+  participants: string[];
+  is_available: boolean;
+  unavailable_reason?: string;
 }
 
 // --- Validation Types ---

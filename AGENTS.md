@@ -2,7 +2,7 @@
 
 ## 项目概览
 
-AI Story Foundry 是一个 AI 驱动的互动叙事平台，支持单机和联机多人模式。核心流程：故事输入 → Story Bible 生成 → 创建房间 → 选择角色 → 玩家行动 → Rule Engine 结算 → GM 叙事 → 结局。
+AI Story Foundry 是一个 AI 驱动的互动叙事平台，支持单机和联机多人模式。核心流程：故事输入 → Story Bible 生成 → 创建房间 → 选择角色 → 玩家行动 → Rule Engine 结算 → AI NPC 行动 → GM 叙事 → 结局。
 
 ## 版本技术栈
 
@@ -14,6 +14,40 @@ AI Story Foundry 是一个 AI 驱动的互动叙事平台，支持单机和联�
 - **WebSocket**: ws (原生 WebSocket)
 - **LLM**: coze-coding-dev-sdk
 
+## 核心游戏机制
+
+### 智能 NPC 替代系统
+- 未被真人玩家选择的角色由 AI NPC 自动操控
+- AI NPC 每回合执行 2 次行动（与真人玩家相同）
+- AI NPC 行动基于角色目标、阵营和当前局势，由 LLM 生成
+- AI NPC 行动结果通过 GM 叙事暗示给玩家（隐秘行动）
+
+### 两动制回合
+- 每个玩家（真人 + AI NPC）每回合 2 次行动
+- 聊天不消耗行动次数
+- 当所有真人玩家行动用完后，自动结算 AI NPC 行动并推进回合
+
+### 阵营与信息隔离
+- 不同阵营的成员信息默认不可见
+- 阵营内成员可直接私聊，跨阵营需特定事件解锁
+- 聊天频道：公共频道、阵营频道（自动判定）、私聊
+- 对玩家不可见的角色行动通过 GM 叙事暗示
+
+### GM 平衡机制
+- GM Agent 检测优势/劣势玩家并生成少量随机事件进行平衡
+- 基于 LLM 判断态势，生成符合剧情的平衡事件
+
+### AI 推荐行动
+- 每回合 GM 根据当前剧情和剧本语境实时生成 3 个推荐行动选项
+- 推荐行动基于 LLM API 调用生成，非模板套用
+- 不同选项推动剧情向不同结局发展
+
+### 量化指标系统
+- Story Bible 中的角色属性使用量化数值（1-10）
+- 全局指标跟踪剧情进度
+- 事件触发基于指标阈值
+- 结局条件基于指标和标志
+
 ## 目录结构
 
 ```
@@ -24,7 +58,7 @@ AI Story Foundry 是一个 AI 驱动的互动叙事平台，支持单机和联�
 │   │   │   ├── rooms/              # 房间 CRUD
 │   │   │   │   ├── [roomId]/
 │   │   │   │   │   ├── actions/    # 行动提交
-│   │   │   │   │   ├── chat/       # 聊天
+│   │   │   │   │   ├── chat/       # 聊天 (公共/阵营/私聊)
 │   │   │   │   │   ├── ending/     # 结局
 │   │   │   │   │   ├── join/       # 加入房间
 │   │   │   │   │   ├── select-role/ # 选择角色
@@ -37,13 +71,13 @@ AI Story Foundry 是一个 AI 驱动的互动叙事平台，支持单机和联�
 │   │   └── page.tsx            # 首页
 │   ├── components/ui/          # Shadcn UI 组件
 │   ├── engine/                 # 游戏引擎
-│   │   ├── actionParser.ts     # 行动解析
+│   │   ├── actionParser.ts     # 行动解析 (含 AI 解析)
 │   │   ├── ruleEngine.ts       # 规则引擎 (核心)
 │   │   ├── knowledgeBoundary.ts # 知识边界 & 视图构建
 │   │   ├── demoStoryBible.ts   # Demo 故事剧本
 │   │   └── storyBibleValidator.ts # 剧本校验
 │   ├── lib/
-│   │   ├── roomManager.ts      # 房间管理 (内存存储)
+│   │   ├── roomManager.ts      # 房间管理 (globalThis 内存存储)
 │   │   ├── llmProvider.ts      # LLM 调用封装
 │   │   ├── ws-client.ts        # WebSocket 客户端工具
 │   │   └── utils.ts            # 通用工具
@@ -69,30 +103,45 @@ AI Story Foundry 是一个 AI 驱动的互动叙事平台，支持单机和联�
 ### 单机模式
 1. 用户点击"快速体验" → POST `/api/stories/generate` (is_demo=true) → 创建房间并跳转
 2. 用户在房间页选择角色 → POST `/api/rooms/{id}/select-role`
-3. 开始游戏 → POST `/api/rooms/{id}/start` → 返回开场叙事
-4. 输入行动 → POST `/api/rooms/{id}/actions` → Rule Engine 结算 → GM 叙事
-5. 达成结局条件 → 自动跳转结局页
+3. 未选中角色自动由 AI NPC 操控
+4. 开始游戏 → POST `/api/rooms/{id}/start` → 返回开场叙事 + 推荐行动
+5. 输入行动 → POST `/api/rooms/{id}/actions` → Rule Engine 结算 → GM 叙事 + 推荐行动
+6. 每回合 2 次行动，用完后 AI NPC 自动行动并推进回合
+7. 达成结局条件 → 自动跳转结局页
 
 ### 联机模式
 1. 主机创建房间 → POST `/api/rooms` (mode=multi)
 2. 其他玩家通过房间码加入 → POST `/api/rooms/join`
 3. 所有人选角色后，房主开始游戏
 4. WebSocket (`/ws/game`) 实时同步状态更新
+5. 阵营频道/私聊支持信息隔离
 
 ## 关键模块说明
 
 ### ruleEngine.ts — 规则引擎
-- `processAction()`: 核心行动处理流程 (计算成功率 → 结算 → 知识获取 → 事件触发 → GM叙事)
+- `processAction()`: 核心行动处理流程 (解析 → 成功率计算 → 结算 → 知识获取 → 事件触发 → NPC行动 → GM平衡 → 叙事 → 推荐行动)
+- `processAINPCTurn()`: AI NPC 回合处理（并行生成多个 NPC 行动）
 - `checkForEnding()`: 检查是否达成结局条件
 - `generateGMNarrative()`: 通过 LLM 生成沉浸式叙事 (含 fallback)
+- `generateAINPCAction()`: AI NPC 行动生成 (含超时和 fallback)
+- `generateAISuggestedActions()`: AI 推荐行动生成 (含超时和 fallback)
+- `checkGMBalance()`: GM 平衡检测 (含超时和 fallback)
 
 ### knowledgeBoundary.ts — 知识边界
 - `buildPlayerView()`: 构建玩家视角 (只展示该角色应知的信息)
-- 确保信息隔离：不同角色看到不同的 NPC、线索和阵营信息
+- 阵营信息隔离：不同阵营的成员默认不可见
+- 所有显示内容使用中文名称，内部 ID 不可泄露给用户
+- `filterKnowledgeIds()`: 过滤原始 ID，只返回可显示的知识描述
 
 ### roomManager.ts — 房间管理
-- 内存存储 (Map)，重启后数据丢失
+- 使用 `globalThis` 内存存储，HMR 重启后数据保留
 - 房间状态机: waiting → ready → running → finished
+- AI NPC 角色 `is_ai_controlled: true`，自动操控
+
+### actionParser.ts — 行动解析
+- `parseActionLocally()`: 本地快速解析行动类型
+- `parseActionWithAI()`: 通过 LLM 精细解析行动
+- `createActionFromParsed()`: 从解析结果创建行动对象
 
 ## 代码风格
 
@@ -104,7 +153,8 @@ AI Story Foundry 是一个 AI 驱动的互动叙事平台，支持单机和联�
 
 ## 注意事项
 
-- 内存存储重启丢失：开发/生产环境重启后房间数据清空
-- LLM 调用可能超时：actions API 需要 10-30 秒响应
+- 内存存储使用 `globalThis` 保留数据：开发模式 HMR 重启不会丢失，但进程重启会清空
+- LLM 调用可能超时：AI NPC 行动和推荐行动有 8 秒超时限制，超时后使用 fallback
 - WebSocket 路径统一使用 `/ws/*` 前缀
-- 角色选择不做有效性验证（MVP），后续可加强
+- 所有用户可见内容必须使用显示名称（中文），不得泄露内部 ID
+- 故事生成 prompt 要求包含阵营、量化指标、事件阈值和结局条件

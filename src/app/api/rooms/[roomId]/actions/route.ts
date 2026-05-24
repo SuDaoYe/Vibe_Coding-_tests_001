@@ -1,105 +1,93 @@
-// ============================================================
-// AI Story Foundry — Submit Action API
-// ============================================================
-
 import { NextRequest, NextResponse } from 'next/server';
 import { RoomManager } from '@/lib/roomManager';
-import { parseActionLocally, createActionFromParsed, createSuggestedActionToAction } from '@/engine/actionParser';
 import { processAction, checkForEnding } from '@/engine/ruleEngine';
+import { parseActionWithAI, createActionFromParsed, createSuggestedActionToAction } from '@/engine/actionParser';
+import type { StructuredAction } from '@/types/story';
 
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ roomId: string }> },
 ) {
+  const { roomId } = await params;
+
   try {
-    const { roomId } = await params;
+    const room = RoomManager.getRoom(roomId);
+    if (!room || !room.world_state) {
+      return NextResponse.json({ success: false, error: '房间不存在或游戏未开始' }, { status: 404 });
+    }
+
     const body = await request.json() as {
       player_id: string;
       action_text?: string;
-      source: import('@/types/story').ActionSource;
-      suggested_action_id?: string;
-      category?: import('@/types/story').ActionCategory;
-      description?: string;
-      target?: string;
+      action_id?: string;
+      source?: string;
     };
 
-    const room = RoomManager.getRoom(roomId);
-    if (!room) {
-      return NextResponse.json({ success: false, error: '房间不存在' }, { status: 404 });
+    const { player_id, action_text, action_id, source } = body;
+
+    if (!player_id) {
+      return NextResponse.json({ success: false, error: '缺少玩家ID' }, { status: 400 });
     }
 
-    if (room.status !== 'running') {
-      return NextResponse.json({ success: false, error: '游戏未在运行中' });
-    }
-
-    if (!room.world_state) {
-      return NextResponse.json({ success: false, error: '世界状态未初始化' });
-    }
-
-    const player = room.players.find(p => p.id === body.player_id);
+    // Find player and their role
+    const player = room.players.find(p => p.id === player_id);
     if (!player || !player.role_id) {
-      return NextResponse.json({ success: false, error: '玩家未找到或未选择角色' });
+      return NextResponse.json({ success: false, error: '玩家未选择角色' }, { status: 400 });
     }
 
+    // Check action budget
     const charState = room.world_state.characters[player.role_id];
-    if (!charState) {
-      return NextResponse.json({ success: false, error: '角色状态未找到' });
+    if (charState && charState.actions_remaining <= 0) {
+      return NextResponse.json({
+        success: false,
+        error: '本回合行动次数已用完',
+        actions_remaining: 0,
+        max_actions: 2,
+      }, { status: 400 });
     }
 
-    let action: import('@/types/story').StructuredAction;
-
-    if (body.suggested_action_id) {
-      // Action from suggested action
-      const suggested = room.world_state.suggested_actions.find(
-        sa => sa.id === body.suggested_action_id,
-      );
+    // Parse action
+    let action: StructuredAction;
+    if (action_id) {
+      const suggested = room.world_state.suggested_actions.find(sa => sa.id === action_id);
       if (!suggested) {
-        return NextResponse.json({ success: false, error: '推荐行动未找到' });
+        return NextResponse.json({ success: false, error: '无效的行动ID' }, { status: 400 });
       }
       action = createSuggestedActionToAction(
         suggested,
-        body.player_id,
+        player_id,
         player.role_id,
-        charState.location,
+        charState?.location || '',
         room.world_state.turn,
       );
-    } else if (body.action_text) {
-      // Free action or chat action
-      const parsed = parseActionLocally(
-        body.action_text,
+    } else if (action_text) {
+      const parsed = await parseActionWithAI(
+        action_text,
         player.role_id,
-        charState.location,
+        charState?.location || '',
+        `回合${room.world_state.turn}，${room.story_bible.title}`,
       );
       action = createActionFromParsed(
         parsed,
-        body.player_id,
+        player_id,
         player.role_id,
-        charState.location,
-        body.source,
+        charState?.location || '',
+        (source || 'free_action') as StructuredAction['source'],
         room.world_state.turn,
       );
-    } else if (body.category && body.description) {
-      // Structured action from client
-      action = {
-        id: `action_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-        player_id: body.player_id,
-        role_id: player.role_id,
-        category: body.category,
-        description: body.description,
-        target: body.target,
-        location: charState.location,
-        source: body.source,
-        turn: room.world_state.turn,
-      };
     } else {
-      return NextResponse.json({ success: false, error: '请提供行动内容' });
+      return NextResponse.json({ success: false, error: '请提供行动描述或选择推荐行动' }, { status: 400 });
     }
 
-    // Process action through rule engine
-    const result = await processAction(action, room.world_state, room.story_bible);
+    // Get AI-controlled roles
+    const aiControlledRoles = RoomManager.getAIControlledRoles(roomId);
 
-    // Update world state in room
+    // Process action through rule engine
+    const result = await processAction(action, room.world_state, room.story_bible, aiControlledRoles);
+
+    // Update world state
     RoomManager.updateWorldState(roomId, (ws) => {
+      // Merge all changes from processAction
       Object.assign(ws, room.world_state);
     });
 
@@ -109,16 +97,23 @@ export async function POST(
       RoomManager.setRoomStatus(roomId, 'finished');
     }
 
+    // Include action budget info in response
+    const updatedCharState = room.world_state.characters[player.role_id];
+    const turnRecord = room.world_state.turn_actions[player.role_id];
+
     return NextResponse.json({
       success: true,
       result,
-      ending: ending || null,
+      actions_remaining: updatedCharState?.actions_remaining ?? 0,
+      max_actions_per_turn: 2,
+      actions_this_turn: turnRecord?.action_count ?? 0,
+      ending: ending || undefined,
+      ai_action_hints: room.world_state.ai_action_log
+        ?.filter(log => log.is_visible)
+        .map(log => log.narrative) || [],
     });
-  } catch (error: unknown) {
-    console.error('[Submit Action API] Error:', error);
-    return NextResponse.json({
-      success: false,
-      error: error instanceof Error ? error.message : '行动处理失败',
-    }, { status: 500 });
+  } catch (error) {
+    console.error('[Actions API] Error:', error);
+    return NextResponse.json({ success: false, error: '服务器错误' }, { status: 500 });
   }
 }
