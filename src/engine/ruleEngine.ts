@@ -825,7 +825,7 @@ export async function processAction(
     }
   }
 
-  // 7. Update action count for this role
+  // 7. Update action count for this role and decrement remaining actions
   if (!worldState.turn_actions[action.role_id]) {
     worldState.turn_actions[action.role_id] = {
       role_id: action.role_id,
@@ -834,6 +834,7 @@ export async function processAction(
     };
   }
   worldState.turn_actions[action.role_id].action_count++;
+  charState.actions_remaining = Math.max(0, charState.actions_remaining - 1);
 
   // 8. Check and trigger events
   const triggeredEvents = checkEvents(worldState, bible, action);

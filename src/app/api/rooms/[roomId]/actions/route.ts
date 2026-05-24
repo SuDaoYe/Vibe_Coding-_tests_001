@@ -20,10 +20,11 @@ export async function POST(
       player_id: string;
       action_text?: string;
       action_id?: string;
+      suggested_action_id?: string;
       source?: string;
     };
 
-    const { player_id, action_text, action_id, source } = body;
+    const { player_id, action_text, action_id, suggested_action_id, source } = body;
 
     if (!player_id) {
       return NextResponse.json({ success: false, error: '缺少玩家ID' }, { status: 400 });
@@ -47,9 +48,10 @@ export async function POST(
     }
 
     // Parse action
+    const effectiveActionId = action_id || suggested_action_id;
     let action: StructuredAction;
-    if (action_id) {
-      const suggested = room.world_state.suggested_actions.find(sa => sa.id === action_id);
+    if (effectiveActionId) {
+      const suggested = room.world_state.suggested_actions.find(sa => sa.id === effectiveActionId);
       if (!suggested) {
         return NextResponse.json({ success: false, error: '无效的行动ID' }, { status: 400 });
       }

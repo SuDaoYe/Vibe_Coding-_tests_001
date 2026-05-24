@@ -90,13 +90,14 @@ function RolePanel({ role, charState, actionsRemaining }: { role: { name: string
 }
 
 function MetricPanel({ metrics }: { metrics: { id: string; name: string; value: string; hint: string }[] }) {
+  const safeMetrics = metrics || [];
   return (
     <Card className="bg-[#1a1f3a]/80 border-amber-900/20">
       <CardHeader className="pb-2">
         <CardTitle className="font-cinzel text-amber-500 text-sm tracking-wider">指标</CardTitle>
       </CardHeader>
       <CardContent className="space-y-2">
-        {metrics.map(m => (
+        {safeMetrics.map(m => (
           <div key={m.name} className="space-y-0.5">
             <div className="flex justify-between text-xs">
               <span className="text-slate-400">{m.name}</span>
@@ -111,14 +112,14 @@ function MetricPanel({ metrics }: { metrics: { id: string; name: string; value: 
 }
 
 function EventPanel({ events }: { events: { id: string; name: string; description: string }[] }) {
-  if (events.length === 0) return null;
+  if (!events || events.length === 0) return null;
   return (
     <Card className="bg-[#1a1f3a]/80 border-amber-900/20">
       <CardHeader className="pb-2">
         <CardTitle className="font-cinzel text-amber-500 text-sm tracking-wider">已触发事件</CardTitle>
       </CardHeader>
       <CardContent className="space-y-2">
-        {events.map((e, i) => (
+        {(events || []).map((e, i) => (
           <div key={`${e.name}-${i}`} className="p-2 bg-amber-900/10 rounded border border-amber-800/20 pulse-glow">
             <p className="text-xs font-serif text-amber-300 font-semibold">{e.name}</p>
             <p className="text-xs text-slate-400">{e.description}</p>
@@ -143,7 +144,7 @@ function SuggestedActionsPanel({
     <div className="space-y-2">
       <h3 className="font-cinzel text-amber-500 text-sm tracking-wider">推荐行动</h3>
       <div className="flex flex-wrap gap-2">
-        {actions.map((action, i) => (
+        {(actions || []).map((action, i) => (
           <Button
             key={`${action.id}-${i}`}
             onClick={() => onAction(action)}
@@ -169,7 +170,7 @@ function SuggestedActionsPanel({
   );
 }
 
-function FactionPanel({ factions }: { factions: { id: string; name: string; description: string; visible_members: string[] }[] }) {
+function FactionPanel({ factions = [] }: { factions?: { id: string; name: string; description: string; visible_members: string[] }[] }) {
   if (factions.length === 0) return null;
   return (
     <Card className="bg-[#1a1f3a]/80 border-amber-900/20">
@@ -177,7 +178,7 @@ function FactionPanel({ factions }: { factions: { id: string; name: string; desc
         <CardTitle className="font-cinzel text-amber-500 text-sm tracking-wider">阵营</CardTitle>
       </CardHeader>
       <CardContent className="space-y-2">
-        {factions.map(f => (
+        {(factions || []).map(f => (
           <div key={f.name} className="space-y-1">
             <p className="text-xs font-serif text-slate-200 font-semibold">{f.name}</p>
             <p className="text-xs text-slate-500">{f.description}</p>
@@ -195,7 +196,7 @@ function FactionPanel({ factions }: { factions: { id: string; name: string; desc
   );
 }
 
-function EvidencePanel({ evidence, knowledge }: { evidence: string[]; knowledge: string[] }) {
+function EvidencePanel({ evidence = [], knowledge = [] }: { evidence?: string[]; knowledge?: string[] }) {
   const allItems = [...new Set([...evidence, ...knowledge])];
   if (allItems.length === 0) return null;
   return (
@@ -666,7 +667,7 @@ export default function RoomPage() {
                   <div className="border-t border-slate-700/30 pt-2 mt-2">
                     <p className="text-[10px] text-slate-600 mb-1">AI 将扮演以下角色</p>
                   </div>
-                  {roomState.ai_controlled_roles.map((r, i) => (
+                  {(roomState.ai_controlled_roles || []).map((r, i) => (
                     <div key={`ai-${i}`} className="flex items-center justify-between p-2 rounded bg-slate-800/20">
                       <span className="text-sm text-slate-400 font-serif italic">{r.name}</span>
                       <Badge variant="outline" className="text-[10px] text-slate-500 border-slate-700">{r.title}</Badge>
@@ -741,7 +742,7 @@ export default function RoomPage() {
   }
 
   const metricNames = playerView.metric_names || {};
-  const factionName = playerView.visible_factions.length > 0 ? playerView.visible_factions[0].name : null;
+  const factionName = (playerView.visible_factions?.length ?? 0) > 0 ? playerView.visible_factions[0].name : null;
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#0f172a] via-[#1a1f3a] to-[#0f172a]">
@@ -751,7 +752,7 @@ export default function RoomPage() {
           <div className="flex items-center gap-3">
             <h1 className="font-cinzel text-amber-500 text-sm tracking-wider">{roomState?.story_title}</h1>
             <Badge className="bg-amber-900/30 text-amber-300 text-xs">第 {playerView.turn} 回合</Badge>
-            <Badge variant="outline" className="text-slate-400 border-slate-700 text-xs">{playerView.current_chapter.title}</Badge>
+            <Badge variant="outline" className="text-slate-400 border-slate-700 text-xs">{playerView.current_chapter?.title || '序章'}</Badge>
             <Badge variant="outline" className={`text-xs border ${playerView.actions_remaining > 0 ? 'text-amber-300 border-amber-700/50' : 'text-slate-500 border-slate-700'}`}>
               行动 {playerView.actions_remaining}/2
             </Badge>
@@ -773,13 +774,13 @@ export default function RoomPage() {
             charState={{ status: playerView.role.status, location: playerView.role.location }}
             actionsRemaining={playerView.actions_remaining}
           />
-          <MetricPanel metrics={playerView.visible_metrics} />
-          <EventPanel events={playerView.unlocked_events} />
+          <MetricPanel metrics={playerView.visible_metrics || []} />
+          <EventPanel events={playerView.unlocked_events || []} />
         </div>
 
         {/* Center column */}
         <div className="lg:col-span-6 space-y-4">
-          <NarrativePanel narrative={playerView.current_narrative} />
+          <NarrativePanel narrative={playerView.current_narrative || ''} />
 
           {/* Action result */}
           {actionResult && (
@@ -818,7 +819,7 @@ export default function RoomPage() {
 
           {/* Suggested actions */}
           <SuggestedActionsPanel
-            actions={playerView.suggested_actions}
+            actions={playerView.suggested_actions || []}
             onAction={handleSuggestedAction}
             disabled={loading || playerView.actions_remaining <= 0}
           />
@@ -856,7 +857,7 @@ export default function RoomPage() {
             <CardContent className="py-3">
               <p className="text-xs text-amber-500 font-cinzel mb-1">当前目标</p>
               <ul className="space-y-1">
-                {playerView.current_chapter.objectives.map((obj, i) => (
+                {(playerView.current_chapter?.objectives || []).map((obj, i) => (
                   <li key={`obj-${i}`} className="text-xs text-slate-400 font-serif flex items-center gap-1">
                     <span className="text-amber-600">&#9670;</span> {obj}
                   </li>
@@ -873,7 +874,7 @@ export default function RoomPage() {
             aiRoles={roomState?.ai_controlled_roles || []}
             currentRoleId={playerView.role.id}
           />
-          <FactionPanel factions={playerView.visible_factions} />
+          <FactionPanel factions={playerView.visible_factions || []} />
           <EvidencePanel evidence={playerView.evidence} knowledge={playerView.known_facts} />
 
           {/* Known NPCs */}
@@ -882,7 +883,7 @@ export default function RoomPage() {
               <CardTitle className="font-cinzel text-amber-500 text-sm tracking-wider">已知的NPC</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
-              {playerView.known_npcs.map((npc, i) => (
+              {playerView.known_npcs?.map?.((npc, i) => (
                 <div key={`npc-${i}`} className="p-2 rounded bg-slate-800/30 border border-slate-700/20">
                   <p className="text-xs font-serif text-slate-200 font-semibold">{npc.name} <span className="text-slate-500">— {npc.title}</span></p>
                   <p className="text-xs text-slate-500">{npc.location_hint}</p>
@@ -897,7 +898,7 @@ export default function RoomPage() {
               <CardTitle className="font-cinzel text-amber-500 text-sm tracking-wider">已知地点</CardTitle>
             </CardHeader>
             <CardContent className="space-y-1">
-              {playerView.known_locations.map((loc, i) => (
+              {playerView.known_locations?.map?.((loc, i) => (
                 <div key={`loc-${i}`} className="text-xs">
                   <span className={`font-serif ${playerView.role.location === loc.id ? 'text-amber-300' : 'text-slate-400'}`}>
                     {playerView.role.location === loc.id && '▸ '}{loc.name}

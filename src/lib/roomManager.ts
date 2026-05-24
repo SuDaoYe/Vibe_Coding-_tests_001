@@ -188,7 +188,8 @@ export const RoomManager = {
     room.players.push(player);
     playerRoomMap.set(playerId, room.id);
 
-    if (room.players.some(p => p.role_id)) {
+    // Only set status to 'ready' if game hasn't started yet
+    if (room.status === 'waiting' && room.players.some(p => p.role_id)) {
       room.status = 'ready';
     }
 
@@ -223,7 +224,8 @@ export const RoomManager = {
 
     player.role_id = roleId;
 
-    if (room.players.some(p => p.role_id)) {
+    // Only set status to 'ready' if game hasn't started yet
+    if (room.status === 'waiting' && room.players.some(p => p.role_id)) {
       room.status = 'ready';
     }
 

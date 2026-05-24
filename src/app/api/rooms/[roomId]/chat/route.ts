@@ -24,11 +24,13 @@ export async function POST(
 
     const body = await request.json() as {
       player_id: string;
-      content: string;
+      content?: string;
+      message?: string;
       channel?: string;
     };
 
-    const { player_id, content, channel = 'public' } = body;
+    const { player_id, channel = 'public' } = body;
+    const content = body.content || body.message || '';
 
     if (!player_id || !content) {
       return NextResponse.json({ success: false, error: '缺少必要参数' }, { status: 400 });
