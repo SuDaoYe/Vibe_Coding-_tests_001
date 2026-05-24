@@ -1,65 +1,110 @@
-# 项目上下文
+# AI Story Foundry — 项目说明
 
-### 版本技术栈
+## 项目概览
+
+AI Story Foundry 是一个 AI 驱动的互动叙事平台，支持单机和联机多人模式。核心流程：故事输入 → Story Bible 生成 → 创建房间 → 选择角色 → 玩家行动 → Rule Engine 结算 → GM 叙事 → 结局。
+
+## 版本技术栈
 
 - **Framework**: Next.js 16 (App Router)
 - **Core**: React 19
 - **Language**: TypeScript 5
 - **UI 组件**: shadcn/ui (基于 Radix UI)
 - **Styling**: Tailwind CSS 4
+- **WebSocket**: ws (原生 WebSocket)
+- **LLM**: coze-coding-dev-sdk
 
 ## 目录结构
 
 ```
-├── public/                 # 静态资源
-├── scripts/                # 构建与启动脚本
-│   ├── build.sh            # 构建脚本
-│   ├── dev.sh              # 开发环境启动脚本
-│   ├── prepare.sh          # 预处理脚本
-│   └── start.sh            # 生产环境启动脚本
 ├── src/
-│   ├── app/                # 页面路由与布局
-│   ├── components/ui/      # Shadcn UI 组件库
-│   ├── hooks/              # 自定义 Hooks
-│   ├── lib/                # 工具库
-│   │   └── utils.ts        # 通用工具函数 (cn)
-│   └── server.ts           # 自定义服务端入口
-├── next.config.ts          # Next.js 配置
-├── package.json            # 项目依赖管理
-└── tsconfig.json           # TypeScript 配置
+│   ├── app/                    # 页面路由与布局
+│   │   ├── api/                # API Routes
+│   │   │   ├── stories/generate/   # 故事生成
+│   │   │   ├── rooms/              # 房间 CRUD
+│   │   │   │   ├── [roomId]/
+│   │   │   │   │   ├── actions/    # 行动提交
+│   │   │   │   │   ├── chat/       # 聊天
+│   │   │   │   │   ├── ending/     # 结局
+│   │   │   │   │   ├── join/       # 加入房间
+│   │   │   │   │   ├── select-role/ # 选择角色
+│   │   │   │   │   ├── start/      # 开始游戏
+│   │   │   │   │   ├── state/      # 房间状态
+│   │   │   │   │   └── players/[playerId]/view/ # 玩家视图
+│   │   │   │   └── join/           # 通过房间码加入
+│   │   ├── room/[roomId]/      # 游戏房间页面
+│   │   ├── ending/[roomId]/    # 结局页面
+│   │   └── page.tsx            # 首页
+│   ├── components/ui/          # Shadcn UI 组件
+│   ├── engine/                 # 游戏引擎
+│   │   ├── actionParser.ts     # 行动解析
+│   │   ├── ruleEngine.ts       # 规则引擎 (核心)
+│   │   ├── knowledgeBoundary.ts # 知识边界 & 视图构建
+│   │   ├── demoStoryBible.ts   # Demo 故事剧本
+│   │   └── storyBibleValidator.ts # 剧本校验
+│   ├── lib/
+│   │   ├── roomManager.ts      # 房间管理 (内存存储)
+│   │   ├── llmProvider.ts      # LLM 调用封装
+│   │   ├── ws-client.ts        # WebSocket 客户端工具
+│   │   └── utils.ts            # 通用工具
+│   ├── types/
+│   │   ├── story.ts            # 核心 StoryBible/WorldState 类型
+│   │   ├── room.ts             # 房间类型
+│   │   ├── action.ts           # 行动类型
+│   │   └── chat.ts             # 聊天类型
+│   └── server.ts               # 自定义 Next.js 服务器 (含 WebSocket)
+├── scripts/                    # 构建与启动脚本
+├── DESIGN.md                   # 设计规范
+└── .coze                       # Coze CLI 配置
 ```
 
-- 项目文件（如 app 目录、pages 目录、components 等）默认初始化到 `src/` 目录下。
+## 构建与启动命令
 
-## 包管理规范
+- **开发**: `coze dev` 或 `pnpm dev` (端口 5000)
+- **构建**: `coze build` 或 `pnpm build && pnpm tsup src/server.ts --format cjs --platform node --target node20 --outDir dist`
+- **生产**: `coze start` 或 `node dist/server.js`
 
-**仅允许使用 pnpm** 作为包管理器，**严禁使用 npm 或 yarn**。
-**常用命令**：
-- 安装依赖：`pnpm add <package>`
-- 安装开发依赖：`pnpm add -D <package>`
-- 安装所有依赖：`pnpm install`
-- 移除依赖：`pnpm remove <package>`
+## 核心业务流程
 
-## 开发规范
+### 单机模式
+1. 用户点击"快速体验" → POST `/api/stories/generate` (is_demo=true) → 创建房间并跳转
+2. 用户在房间页选择角色 → POST `/api/rooms/{id}/select-role`
+3. 开始游戏 → POST `/api/rooms/{id}/start` → 返回开场叙事
+4. 输入行动 → POST `/api/rooms/{id}/actions` → Rule Engine 结算 → GM 叙事
+5. 达成结局条件 → 自动跳转结局页
 
-### 编码规范
+### 联机模式
+1. 主机创建房间 → POST `/api/rooms` (mode=multi)
+2. 其他玩家通过房间码加入 → POST `/api/rooms/join`
+3. 所有人选角色后，房主开始游戏
+4. WebSocket (`/ws/game`) 实时同步状态更新
 
-- 默认按 TypeScript `strict` 心智写代码；优先复用当前作用域已声明的变量、函数、类型和导入，禁止引用未声明标识符或拼错变量名。
-- 禁止隐式 `any` 和 `as any`；函数参数、返回值、解构项、事件对象、`catch` 错误在使用前应有明确类型或先完成类型收窄，并清理未使用的变量和导入。
+## 关键模块说明
 
-### next.config 配置规范
+### ruleEngine.ts — 规则引擎
+- `processAction()`: 核心行动处理流程 (计算成功率 → 结算 → 知识获取 → 事件触发 → GM叙事)
+- `checkForEnding()`: 检查是否达成结局条件
+- `generateGMNarrative()`: 通过 LLM 生成沉浸式叙事 (含 fallback)
 
-- 配置的路径不要写死绝对路径，必须使用 path.resolve(__dirname, ...)、import.meta.dirname 或 process.cwd() 动态拼接。
+### knowledgeBoundary.ts — 知识边界
+- `buildPlayerView()`: 构建玩家视角 (只展示该角色应知的信息)
+- 确保信息隔离：不同角色看到不同的 NPC、线索和阵营信息
 
-### Hydration 问题防范
+### roomManager.ts — 房间管理
+- 内存存储 (Map)，重启后数据丢失
+- 房间状态机: waiting → ready → running → finished
 
-1. 严禁在 JSX 渲染逻辑中直接使用 typeof window、Date.now()、Math.random() 等动态数据。**必须使用 'use client' 并配合 useEffect + useState 确保动态内容仅在客户端挂载后渲染**；同时严禁非法 HTML 嵌套（如 <p> 嵌套 <div>）。
-2. **禁止使用 head 标签**，优先使用 metadata，详见文档：https://nextjs.org/docs/app/api-reference/functions/generate-metadata
-   1. 三方 CSS、字体等资源可在 `globals.css` 中顶部通过 `@import` 引入或使用 next/font
-   2. preload, preconnect, dns-prefetch 通过 ReactDOM 的 preload、preconnect、dns-prefetch 方法引入
-   3. json-ld 可阅读 https://nextjs.org/docs/app/guides/json-ld
+## 代码风格
 
-## UI 设计与组件规范 (UI & Styling Standards)
+- TypeScript strict 模式
+- 禁止隐式 any 和 as any
+- 函数参数、返回值必须标注类型
+- 中文注释，英文代码标识符
+- 使用 pnpm 管理依赖
 
-- 模板默认预装核心组件库 `shadcn/ui`，位于`src/components/ui/`目录下
-- Next.js 项目**必须默认**采用 shadcn/ui 组件、风格和规范，**除非用户指定用其他的组件和规范。**
+## 注意事项
+
+- 内存存储重启丢失：开发/生产环境重启后房间数据清空
+- LLM 调用可能超时：actions API 需要 10-30 秒响应
+- WebSocket 路径统一使用 `/ws/*` 前缀
+- 角色选择不做有效性验证（MVP），后续可加强
